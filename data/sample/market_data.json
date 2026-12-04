@@ -1,0 +1,49 @@
+{
+  "as_of": "2024-01-15T12:00:00Z",
+  "calendar": "US",
+  "deposits": [
+    {
+      "day_count": "ACT/360",
+      "rate": "0.0530",
+      "tenor": "1M"
+    },
+    {
+      "day_count": "ACT/360",
+      "rate": "0.0520",
+      "tenor": "3M"
+    },
+    {
+      "day_count": "ACT/360",
+      "rate": "0.0505",
+      "tenor": "6M"
+    }
+  ],
+  "interpolation": "log_linear",
+  "schema_version": "1",
+  "swaps": [
+    {
+      "day_count": "30/360 US",
+      "frequency": "annual",
+      "rate": "0.0480",
+      "tenor": "1Y"
+    },
+    {
+      "day_count": "30/360 US",
+      "frequency": "annual",
+      "rate": "0.0450",
+      "tenor": "2Y"
+    },
+    {
+      "day_count": "30/360 US",
+      "frequency": "annual",
+      "rate": "0.0425",
+      "tenor": "5Y"
+    },
+    {
+      "day_count": "30/360 US",
+      "frequency": "annual",
+      "rate": "0.0440",
+      "tenor": "10Y"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.python-version.bak
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+dist/
+build/
+.tools/
+
+# Runtime data
+data/runtime/*
+!data/runtime/.gitignore
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Generated benchmark output
+benchmarks/results/*.json
+benchmarks/results/*.csv
+
+# Documents must never enter the code repository
+*.pdf

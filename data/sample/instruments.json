@@ -1,0 +1,50 @@
+{
+  "instruments": [
+    {
+      "business_day_convention": "Following",
+      "calendar": "US",
+      "coupon_rate": "0.07",
+      "day_count": "ACT/360",
+      "effective_date": "2024-01-15",
+      "end_of_month": false,
+      "frequency": "semi_annual",
+      "maturity_date": "2026-01-15",
+      "name": "DEMO-7%-2026",
+      "notional": "1000000",
+      "schedule_direction": "backward",
+      "settlement_days": 2,
+      "type": "fixed_rate_bullet"
+    },
+    {
+      "business_day_convention": "Following",
+      "calendar": "US",
+      "day_count": "ACT/365F",
+      "effective_date": "2024-01-15",
+      "maturity_date": "2025-01-15",
+      "name": "DEMO-ZERO-2025",
+      "notional": "1000000",
+      "settlement_days": 2,
+      "type": "zero_coupon"
+    },
+    {
+      "business_day_convention": "Modified Following",
+      "calendar": "UK",
+      "coupon_rate": "0.08",
+      "day_count": "30/360 US",
+      "effective_date": "2024-01-15",
+      "end_of_month": false,
+      "frequency": "semi_annual",
+      "maturity_date": "2025-01-15",
+      "name": "DEMO-AMORT-2025",
+      "notional": "1000000",
+      "principal_payments": [
+        "500000",
+        "500000"
+      ],
+      "schedule_direction": "backward",
+      "settlement_days": 2,
+      "type": "amortizing"
+    }
+  ],
+  "schema_version": "1"
+}

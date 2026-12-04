@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.17"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Repository hygiene
+        run: |
+          if git ls-files | grep -Ei '(^|/)\.venv/|__pycache__|\.pyc$|\.pdf$|\.db$|\.sqlite|(^|/)\.env$'; then
+            echo "Forbidden or generated file is tracked" >&2
+            exit 1
+          fi
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy src tests
+      - name: Tests
+        run: uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=85
+      - name: One-command demo
+        run: timeout 180 make run
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: quality
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t yubond:ci .
+      - name: Smoke test container
+        run: |
+          docker run -d --name yubond -p 8000:8000 yubond:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/healthz >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/healthz
+          curl -fsS http://127.0.0.1:8000/readyz
+          docker stop yubond
+          docker rm yubond

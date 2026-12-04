@@ -1,0 +1,76 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yubi-bond-pricing"
+version = "0.1.0"
+description = "Deterministic high-throughput bond pricing and price-elasticity engine"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.115.6",
+    "httpx==0.28.1",
+    "numpy==2.2.1",
+    "prometheus-client==0.21.1",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.0",
+    "scipy==1.15.0",
+    "typer==0.15.1",
+    "uvicorn[standard]==0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis==6.123.2",
+    "mypy==1.14.0",
+    "psutil==6.1.1",
+    "pytest==8.3.4",
+    "pytest-cov==6.0.0",
+    "quantlib==1.44",
+    "ruff==0.8.4",
+]
+
+[project.scripts]
+yubond = "app.cli:main"
+
+[tool.uv]
+package = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "load: resource-intensive load and benchmark tests",
+    "golden: parity tests against committed reference fixtures",
+]
+
+[tool.coverage.run]
+source = ["src/app"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/app/cli.py" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+ignore_missing_imports = true
