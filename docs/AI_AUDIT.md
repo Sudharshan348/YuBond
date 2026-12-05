@@ -61,3 +61,41 @@ including `ACT_ACT ICMA-long_stub` and the ICMA stub cash-flow cases.
 These were real defects, not illustrative examples. The AI-assisted implementation was
 corrected only after the independent reference values and invariants failed. The final
 `SUBMISSION.md` uses the schedule-anchor defect as its mandatory AI audit example.
+
+
+## 2026-12-05: ICMA end-of-month reference-date advance
+
+**Symptom.** Six annual, end-of-month, ACT/ACT ICMA pricing cases failed parity by about
+0.03 per 100. The affected schedule was 2024-01-31, 2024-12-31, 2025-12-31.
+
+**Root cause.** The reference-date construction used the generic month-add plus Following
+adjustment. QuantLib's `Calendar.advance` with EOM enabled has different semantics: when
+the source date is the last business day of its month, it returns the last business day of
+the target month without a second following adjustment. For 2024-12-31 minus one year,
+the correct reference date is 2023-12-29, not 2024-01-02.
+
+**Fix.** Added business-month-end helpers to the calendar and implemented QuantLib-compatible
+`advance_months` semantics. The ICMA reference dates now match QuantLib, and all 640
+pricing cases pass.
+
+## 2026-12-05: YTM and risk used full-currency cash flows
+
+**Symptom.** The end-to-end sample demo produced absurd yields (726%, 10,744%, 11,890%)
+while clean prices looked plausible. The fixture suite missed it because every reference
+fixture used a notional of 100.
+
+**Root cause.** YTM and risk functions received cash amounts in the instrument's currency
+(e.g. 1,000,000) while the price target was per 100 notional. The solver therefore targeted
+the wrong dirty value.
+
+**Fix.** Normalize yield cash flows to per-100 values before solving and computing risk.
+Added `test_price_is_per_100_for_any_notional` and updated the CLI demo to exercise a
+non-100 notional. All three sample bonds now produce yields near 4.4-4.9%.
+
+## 2026-12-05: yield solver bracket overflow
+
+**Symptom.** A Hypothesis pricing test found an `OverflowError` for a monthly bond when the
+Brent fallback evaluated a yield extremely close to `-frequency`.
+
+**Fix.** The lower bracket now respects a safe log-price range and a minimum representable
+discount base; the extreme-clean-price adversarial test verifies finite output.

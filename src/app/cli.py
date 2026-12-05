@@ -15,9 +15,12 @@ from app.domain.enums import (
     CalendarName,
     DayCountConvention,
     Frequency,
+    InterpolationMethod,
     ScheduleDirection,
 )
 from app.domain.instruments import AmortizingBond, FixedRateBulletBond, ZeroCouponBond
+from app.marketdata.bootstrap import CurveSpec, Deposit, Swap, bootstrap_curve
+from app.pricing.engine import PriceResult, price_bond
 
 app = typer.Typer(help="YuBond command-line interface", no_args_is_help=True)
 
@@ -96,6 +99,21 @@ def _build_instrument(
     raise typer.BadParameter(f"unsupported instrument type: {instrument_type}")
 
 
+def _price_payload(result: PriceResult) -> dict[str, object]:
+    return {
+        "clean_price": result.clean_price,
+        "dirty_price": result.dirty_price,
+        "accrued_interest": result.accrued_interest,
+        "ytm": result.ytm,
+        "macaulay_duration": result.macaulay_duration,
+        "modified_duration": result.modified_duration,
+        "convexity": result.convexity,
+        "dv01": result.dv01,
+        "settlement_date": result.settlement_date.isoformat(),
+        "spread": result.spread,
+    }
+
+
 def _cashflow_payload(cashflow: CashFlow) -> dict[str, str]:
     return {
         "payment_date": cashflow.payment_date.isoformat(),
@@ -132,6 +150,32 @@ def demo(
     ),
 ) -> None:
     payload = json.loads((sample_dir / "instruments.json").read_text(encoding="utf-8"))
+    market = json.loads((sample_dir / "market_data.json").read_text(encoding="utf-8"))
+    as_of = date.fromisoformat(str(market["as_of"])[:10])
+    curve = bootstrap_curve(
+        CurveSpec(
+            as_of=as_of,
+            calendar=CalendarName(str(market["calendar"])),
+            interpolation=InterpolationMethod(str(market.get("interpolation", "log_linear"))),
+            deposits=tuple(
+                Deposit(
+                    tenor=str(item["tenor"]),
+                    rate=_decimal(item["rate"]),
+                    day_count=DayCountConvention(str(item["day_count"])),
+                )
+                for item in market["deposits"]
+            ),
+            swaps=tuple(
+                Swap(
+                    tenor=str(item["tenor"]),
+                    rate=_decimal(item["rate"]),
+                    frequency=Frequency(str(item["frequency"])),
+                    day_count=DayCountConvention(str(item["day_count"])),
+                )
+                for item in market["swaps"]
+            ),
+        )
+    )
     results: list[dict[str, object]] = []
     for raw in payload["instruments"]:
         instrument = _build_instrument(raw)
@@ -144,6 +188,7 @@ def demo(
                 "cashflows": [_cashflow_payload(cashflow) for cashflow in cashflows],
                 "total_coupon": str(sum((cf.coupon_amount for cf in cashflows), Decimal(0))),
                 "total_principal": str(sum((cf.principal_amount for cf in cashflows), Decimal(0))),
+                "pricing": _price_payload(price_bond(instrument, curve, as_of)),
             }
         )
     typer.echo(

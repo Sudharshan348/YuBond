@@ -21,6 +21,7 @@ class CashFlow:
     year_fraction: Decimal
     coupon_amount: Decimal
     principal_amount: Decimal
+    notional: Decimal
 
     @property
     def total_amount(self) -> Decimal:
@@ -73,6 +74,7 @@ def fixed_rate_bullet_cashflows(
                 year_fraction=year_fraction,
                 coupon_amount=coupon_amount,
                 principal_amount=principal_amount,
+                notional=notional,
             )
         )
     return validate_cashflows(cashflows)
@@ -105,6 +107,7 @@ def zero_coupon_cashflows(
                 year_fraction=year_fraction,
                 coupon_amount=Decimal(0),
                 principal_amount=notional,
+                notional=notional,
             )
         ]
     )
@@ -145,6 +148,7 @@ def amortizing_cashflows(
                 year_fraction=year_fraction,
                 coupon_amount=coupon_amount,
                 principal_amount=principal_amount,
+                notional=outstanding + principal_amount,
             )
         )
     if outstanding != 0:
@@ -166,6 +170,8 @@ def validate_cashflows(cashflows: list[CashFlow] | tuple[CashFlow, ...]) -> tupl
             raise CashFlowError("cash-flow amounts must not be NaN")
         if cashflow.principal_amount < 0:
             raise CashFlowError("principal amount must be non-negative")
+        if cashflow.notional <= 0:
+            raise CashFlowError("cash-flow notional must be positive")
     for previous, current in zip(cashflows, cashflows[1:], strict=False):
         if current.payment_date <= previous.payment_date:
             raise CashFlowError("cash flows must be strictly ordered by payment date")

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 
 from app.domain.calendars import Calendar
-from app.domain.date_utils import add_months, is_end_of_month
+from app.domain.date_utils import add_months, days_in_month, is_end_of_month
 from app.domain.enums import BusinessDayConvention
 from app.domain.registry import Registry
 
@@ -86,5 +86,15 @@ def advance_months(
     convention: BusinessDayConvention,
     end_of_month: bool,
 ) -> date:
-    target = add_months(value, months, end_of_month=end_of_month and is_end_of_month(value))
+    target = add_months(value, months)
+    if end_of_month:
+        if convention is BusinessDayConvention.NONE:
+            if is_end_of_month(value):
+                return date(
+                    target.year,
+                    target.month,
+                    days_in_month(target.year, target.month),
+                )
+        elif calendar.is_end_of_month(value):
+            return calendar.end_of_month(target)
     return adjust(target, convention, calendar)

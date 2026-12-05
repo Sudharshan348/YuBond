@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 from app.domain.date_utils import (
+    days_in_month,
     easter_sunday,
     last_weekday,
     nth_weekday,
@@ -144,6 +145,15 @@ class Calendar(ABC):
         for year in range(start.year, end.year + 1):
             holidays.update(d for d in self._year_holidays(year) if start <= d <= end)
         return tuple(sorted(holidays))
+
+    def end_of_month(self, value: date) -> date:
+        candidate = date(value.year, value.month, days_in_month(value.year, value.month))
+        while not self.is_business_day(candidate):
+            candidate -= timedelta(days=1)
+        return candidate
+
+    def is_end_of_month(self, value: date) -> bool:
+        return value == self.end_of_month(value)
 
 
 class USCalendar(Calendar):

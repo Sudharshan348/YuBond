@@ -82,3 +82,44 @@ applied only to reported currency amounts (Phase 2+), preserving reference parit
 QuantLib is a development-only dependency and is never installed in the runtime image.
 The fixtures use schedule dates in 2024-2025, where the pinned QuantLib calendar matches
 the documented rule set; later calendar years should be re-verified when expanding fixtures.
+
+## Curves
+
+- The curve reference date is the snapshot `as_of` date and its first discount factor is
+  one.
+- Deposit pillars use simple interest: `DF = 1 / (1 + rate × ACT/day_count_fraction)`.
+- Swap pillars are solved sequentially. The fixed leg is discounted on its contractual
+  schedule; the single-curve floating leg is `1 − DF(maturity)`. Intermediate coupon
+  discount factors use the current partial curve.
+- Log-linear DF interpolation means linear interpolation of `ln(DF)` against ACT/365F time.
+  Discount factors are positive by construction.
+- Pillars are sorted by maturity; duplicate maturity dates and dates outside the curve are
+  rejected. Extrapolation is not allowed during pricing.
+- The reference fixtures use an explicit pillar curve built from log-linear-consistent
+  discount factors; bootstrap is additionally checked by par-swap repricing invariants.
+
+## Pricing and yield
+
+- Settlement is the trade date plus T+0/1/2 business days on the bond calendar.
+- Cash flows with payment date on or before settlement are excluded. Cash-flow discounting
+  is `DF(payment) / DF(settlement)`.
+- Dirty price is the discounted value per 100 notional. Accrued interest is the opening
+  period notional × coupon rate × accrued day-count fraction per 100. Clean price is dirty
+  minus accrued.
+- Credit spread is a continuous parallel spread applied from settlement to payment:
+  `exp(−spread × ACT/365F years)`. A spread of zero is the base price.
+- YTM solves for the yield that reprices the clean price. The default convention is
+  ACT/365F with compounding at the coupon frequency; zero-coupon bonds use annual
+  compounding. Newton's method uses the analytic derivative and falls back to a safe Brent
+  bracket.
+- Risk metrics are computed from the yield cash flows: Macaulay duration, modified duration,
+  convexity, and DV01 = modified duration × dirty price × 1bp. DV01 is reported as a
+  positive risk magnitude.
+
+## Pricing reference fixtures
+
+`tests/golden/fixtures/pricing.json` contains 600 fixed-rate and 40 zero-coupon cases
+generated with QuantLib 1.44 using an explicit log-linear discount curve. Each case records
+the expected clean price, dirty price, accrued interest, YTM, duration, convexity, basis
+point value, and a 100bp continuous-spread clean price. The parity tolerances are 1e-8 for
+prices and 1e-10 for yields.

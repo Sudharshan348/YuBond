@@ -52,3 +52,12 @@ class InstrumentType(StrEnum):
     FIXED_RATE_BULLET = "fixed_rate_bullet"
     ZERO_COUPON = "zero_coupon"
     AMORTIZING = "amortizing"
+
+
+class Compounding(StrEnum):
+    COMPOUNDED = "compounded"
+    CONTINUOUS = "continuous"
+
+
+class InterpolationMethod(StrEnum):
+    LOG_LINEAR = "log_linear"

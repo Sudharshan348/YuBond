@@ -23,3 +23,6 @@ def test_demo_command() -> None:
     assert payload["engine_version"] == "0.1.0"
     assert len(payload["instruments"]) == 3
     assert payload["instruments"][0]["total_principal"] == "1000000"
+    for instrument in payload["instruments"]:
+        assert "pricing" in instrument
+        assert 0.0 < instrument["pricing"]["ytm"] < 0.1
