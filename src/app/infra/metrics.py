@@ -43,3 +43,21 @@ ERRORS = Counter(
     "Application errors by stable code.",
     ("code",),
 )
+
+PRICING_BONDS = Counter(
+    "yubi_pricing_bonds_total",
+    "Bond prices computed.",
+)
+CURVE_BOOTSTRAP_LATENCY = Histogram(
+    "yubi_curve_bootstrap_duration_seconds",
+    "Cold curve bootstrap latency.",
+)
+YIELD_SOLVER_ITERATIONS = Histogram(
+    "yubi_yield_solver_iterations",
+    "Newton iterations used by the yield solver.",
+    buckets=(1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 80),
+)
+YIELD_SOLVER_FALLBACKS = Counter(
+    "yubi_yield_solver_fallbacks_total",
+    "Yield solves that fell back to Brent bracketing.",
+)

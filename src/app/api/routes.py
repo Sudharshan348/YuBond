@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.context import current_request_id
 from app.api.converters import (
-    batch_results,
+    batch_results_dict,
     elasticity_response,
     instrument,
     observation,
@@ -153,14 +153,14 @@ def price_batch(
             spread=payload.spread,
             allow_stale=payload.allow_stale,
         )
-        response = BatchPriceResponse(
-            snapshot_id=snapshot.snapshot_id,
-            request_id=_request_id(),
-            engine_version=container.settings.engine_version,
-            schema_version=container.settings.schema_version,
-            stale=batch.stale,
-            results=batch_results(batch),
-        )
+        response_payload = {
+            "snapshot_id": snapshot.snapshot_id,
+            "request_id": _request_id(),
+            "engine_version": container.settings.engine_version,
+            "schema_version": container.settings.schema_version,
+            "stale": batch.stale,
+            "results": batch_results_dict(batch),
+        }
         container.audit.log(
             "price.batch_completed",
             request_id=current_request_id(),
@@ -168,7 +168,7 @@ def price_batch(
             engine_version=container.settings.engine_version,
             detail=f"size={len(bonds)}",
         )
-        return 200, response.model_dump(mode="json")
+        return 200, response_payload
 
     status, body, replayed = container.idempotency.execute(
         key, "/v1/price:batch", request_hash, operation

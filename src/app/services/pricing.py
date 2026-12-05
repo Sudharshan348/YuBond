@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -85,8 +85,11 @@ class PricingService:
         instrument: Bond,
         trade_date: date,
         spread: float,
+        *,
+        collect_metrics: bool = True,
     ) -> PriceResult:
         started = time.perf_counter()
+        _ = snapshot
         try:
             result = price_bond(
                 instrument,
@@ -95,7 +98,8 @@ class PricingService:
                 spread=spread,
             )
         except (PricingError, YieldError, CurveError, ValueError) as exc:
-            metrics.PRICING_REQUESTS.labels(outcome="error").inc()
+            if collect_metrics:
+                metrics.PRICING_REQUESTS.labels(outcome="error").inc()
             raise AppError(
                 ErrorCode.PRICING_ERROR,
                 422,
@@ -103,8 +107,11 @@ class PricingService:
                 str(exc),
             ) from exc
         finally:
-            metrics.PRICING_LATENCY.observe(time.perf_counter() - started)
-        metrics.PRICING_REQUESTS.labels(outcome="success").inc()
+            if collect_metrics:
+                metrics.PRICING_LATENCY.observe(time.perf_counter() - started)
+        if collect_metrics:
+            metrics.PRICING_REQUESTS.labels(outcome="success").inc()
+            metrics.PRICING_BONDS.inc()
         return result
 
     def price(
@@ -124,13 +131,14 @@ class PricingService:
     def price_batch(
         self,
         snapshot: StoredSnapshot,
-        instruments: list[Bond],
+        instruments: Sequence[Bond],
         trade_date: date,
         *,
         spread: float = 0.0,
         allow_stale: bool = False,
     ) -> BatchPricingResult:
         self._check_stale(snapshot, allow_stale)
+        instruments = list(instruments)
         metrics.BATCH_SIZE.observe(len(instruments))
         with self._gate.slot():
             curve = self._curves.get(snapshot)

@@ -133,3 +133,19 @@ help renderer.
 
 **Fix.** Pinned `click==8.1.8` alongside Typer and regenerated `uv.lock`. A real HTTP/CLI
 smoke test now exercises snapshot creation, pricing, curve retrieval, and elasticity.
+
+## 2026-12-05: YTM tolerance caused 34% Brent fallbacks
+
+**Symptom.** Profiling the 10k batch initially showed about 9 ms per bond. Of 1,000 sample
+bonds, 342 exhausted 80 Newton iterations and fell back to Brent, although the Newton paths
+visually converged within a few iterations.
+
+**Root cause.** The dirty-price convergence test used an absolute tolerance of `1e-13`.
+With 48-96 cash flows and float64 summation, rounding noise can exceed that threshold, so
+Newton oscillated instead of returning. The fallback was correct but expensive. The solver
+also recomputed day-count times on every iteration.
+
+**Fix.** Cash-flow times and per-100 amounts are prepared once, discount and analytic
+derivative are computed in a single pass, and the tolerance is `1e-12` (still far below the
+1e-8 price parity requirement). Fallbacks dropped to zero on the benchmark; the 10k service
+batch fell to about 1.1 s on two vCPUs. Golden parity remains green.

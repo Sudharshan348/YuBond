@@ -288,6 +288,67 @@ def test_metrics_and_graceful_shutdown(tmp_path: Path) -> None:
     assert app.state.container.database.closed
 
 
+def test_malformed_json_returns_problem(tmp_path: Path) -> None:
+    with client_for(tmp_path) as (client, _):
+        response = client.post(
+            "/v1/price",
+            content="{this is not json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422
+        assert response.headers["content-type"].startswith("application/problem+json")
+
+
+def test_duplicate_curve_pillars_fail_pricing(tmp_path: Path) -> None:
+    with client_for(tmp_path) as (client, _):
+        payload = market_payload()
+        payload["deposits"].append(copy.deepcopy(payload["deposits"][0]))
+        created = client.post("/v1/snapshots", json=payload)
+        assert created.status_code == 201
+        snapshot_id = created.json()["snapshot_id"]
+        response = client.post(
+            "/v1/price",
+            json=price_request(snapshot_id, instruments_payload()[0]),
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "CURVE_ERROR"
+
+
+def test_batch_order_is_stable(tmp_path: Path) -> None:
+    with client_for(tmp_path) as (client, _):
+        snapshot_id = create_snapshot(client)
+        instruments = instruments_payload()[:2]
+        first = client.post(
+            "/v1/price:batch",
+            json={
+                "snapshot_id": snapshot_id,
+                "trade_date": "2024-01-16",
+                "instruments": instruments,
+            },
+        )
+        reverse = client.post(
+            "/v1/price:batch",
+            json={
+                "snapshot_id": snapshot_id,
+                "trade_date": "2024-01-16",
+                "instruments": list(reversed(instruments)),
+            },
+        )
+        assert first.status_code == reverse.status_code == 200
+        first_by_name = {item["name"]: item for item in first.json()["results"]}
+        reverse_by_name = {item["name"]: item for item in reverse.json()["results"]}
+        assert first_by_name == reverse_by_name
+
+
+def test_readiness_detects_closed_database(tmp_path: Path) -> None:
+    with client_for(tmp_path) as (client, app):
+        assert client.get("/readyz").status_code == 200
+        app.state.container.database.close()
+        not_ready = client.get("/readyz")
+        assert not_ready.status_code == 503
+        assert not_ready.json()["status"] == "not_ready"
+
+
 def test_stale_metric_request_id_and_readiness(tmp_path: Path) -> None:
     with client_for(tmp_path) as (client, _):
         ready = client.get("/readyz")

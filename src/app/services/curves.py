@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections import OrderedDict
 
 from app.config import Settings
@@ -24,6 +25,7 @@ class CurveService:
                 metrics.CURVE_CACHE_HITS.inc()
                 return cached
             metrics.CURVE_CACHE_MISSES.inc()
+        started = time.perf_counter()
         try:
             content = SnapshotContent.from_payload(snapshot.payload)
             curve = package_curve(content)
@@ -34,6 +36,8 @@ class CurveService:
                 "Curve construction failed",
                 str(exc),
             ) from exc
+        finally:
+            metrics.CURVE_BOOTSTRAP_LATENCY.observe(time.perf_counter() - started)
         with self._lock:
             existing = self._cache.get(snapshot.snapshot_id)
             if existing is not None:

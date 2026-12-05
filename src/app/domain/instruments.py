@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 from app.domain.business_day import settlement_date
 from app.domain.calendars import get_calendar
@@ -21,6 +22,29 @@ from app.domain.enums import (
     ScheduleDirection,
 )
 from app.domain.schedule import Schedule, generate_schedule
+
+
+@lru_cache(maxsize=16_384)
+def _cached_schedule(
+    effective_date: date,
+    maturity_date: date,
+    frequency: Frequency,
+    calendar: CalendarName,
+    business_day_convention: BusinessDayConvention,
+    termination_business_day_convention: BusinessDayConvention | None,
+    end_of_month: bool,
+    direction: ScheduleDirection,
+) -> Schedule:
+    return generate_schedule(
+        effective_date,
+        maturity_date,
+        frequency,
+        get_calendar(calendar),
+        business_day_convention,
+        termination_business_day_convention=termination_business_day_convention,
+        end_of_month=end_of_month,
+        direction=direction,
+    )
 
 
 def _validate_common(
@@ -63,15 +87,15 @@ class FixedRateBulletBond:
             raise ValueError("coupon rate must be finite")
 
     def schedule(self) -> Schedule:
-        return generate_schedule(
+        return _cached_schedule(
             self.effective_date,
             self.maturity_date,
             self.frequency,
-            get_calendar(self.calendar),
+            self.calendar,
             self.business_day_convention,
-            termination_business_day_convention=self.termination_business_day_convention,
-            end_of_month=self.end_of_month,
-            direction=self.schedule_direction,
+            self.termination_business_day_convention,
+            self.end_of_month,
+            self.schedule_direction,
         )
 
     def cashflows(self) -> tuple[CashFlow, ...]:
@@ -170,15 +194,15 @@ class AmortizingBond:
             raise ValueError("principal payments must sum to the notional")
 
     def schedule(self) -> Schedule:
-        return generate_schedule(
+        return _cached_schedule(
             self.effective_date,
             self.maturity_date,
             self.frequency,
-            get_calendar(self.calendar),
+            self.calendar,
             self.business_day_convention,
-            termination_business_day_convention=self.termination_business_day_convention,
-            end_of_month=self.end_of_month,
-            direction=self.schedule_direction,
+            self.termination_business_day_convention,
+            self.end_of_month,
+            self.schedule_direction,
         )
 
     def cashflows(self) -> tuple[CashFlow, ...]:

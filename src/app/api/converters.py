@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from app.api.schemas import (
     AmortizingSchema,
     BatchItemResponse,
@@ -132,18 +134,22 @@ def snapshot_response(
 
 
 def price_result_payload(result: PriceResult) -> PriceResultSchema:
-    return PriceResultSchema(
-        clean_price=result.clean_price,
-        dirty_price=result.dirty_price,
-        accrued_interest=result.accrued_interest,
-        ytm=result.ytm,
-        macaulay_duration=result.macaulay_duration,
-        modified_duration=result.modified_duration,
-        convexity=result.convexity,
-        dv01=result.dv01,
-        settlement_date=result.settlement_date,
-        spread=result.spread,
-    )
+    return PriceResultSchema.model_validate(price_result_dict(result))
+
+
+def price_result_dict(result: PriceResult) -> dict[str, Any]:
+    return {
+        "clean_price": result.clean_price,
+        "dirty_price": result.dirty_price,
+        "accrued_interest": result.accrued_interest,
+        "ytm": result.ytm,
+        "macaulay_duration": result.macaulay_duration,
+        "modified_duration": result.modified_duration,
+        "convexity": result.convexity,
+        "dv01": result.dv01,
+        "settlement_date": result.settlement_date.isoformat(),
+        "spread": result.spread,
+    }
 
 
 def price_response(
@@ -185,6 +191,33 @@ def batch_item(item: PriceItemResult) -> BatchItemResponse:
 
 def batch_results(result: BatchPricingResult) -> list[BatchItemResponse]:
     return [batch_item(item) for item in result.results]
+
+
+def batch_results_dict(result: BatchPricingResult) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for item in result.results:
+        if item.error is not None:
+            items.append(
+                {
+                    "name": item.name,
+                    "status": "error",
+                    "error": {
+                        "code": item.error.code.value,
+                        "detail": item.error.detail,
+                        "errors": item.error.errors,
+                    },
+                }
+            )
+        else:
+            assert item.result is not None
+            items.append(
+                {
+                    "name": item.name,
+                    "status": "ok",
+                    "result": price_result_dict(item.result),
+                }
+            )
+    return items
 
 
 def observation(schema: ElasticityObservationSchema) -> Observation:

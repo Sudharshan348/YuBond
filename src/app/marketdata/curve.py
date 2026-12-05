@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 
 from app.domain.enums import Compounding, InterpolationMethod
 from app.marketdata.interpolation import InterpolationError, exp_interpolate
@@ -10,6 +11,19 @@ from app.marketdata.interpolation import InterpolationError, exp_interpolate
 
 class CurveError(ValueError):
     pass
+
+
+@lru_cache(maxsize=131_072)
+def _cached_discount(curve: DiscountCurve, value: date) -> float:
+    if value < curve.as_of:
+        raise CurveError("cannot discount before the curve reference date")
+    if value > curve.pillar_dates[-1]:
+        raise CurveError("curve extrapolation is not allowed")
+    target = curve.time(value)
+    try:
+        return exp_interpolate(curve.interpolation, target, curve._times, curve._log_dfs)
+    except InterpolationError as exc:
+        raise CurveError(str(exc)) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,15 +67,7 @@ class DiscountCurve:
     def discount(self, value: date) -> float:
         if value == self.as_of:
             return 1.0
-        if value < self.as_of:
-            raise CurveError("cannot discount before the curve reference date")
-        if value > self.pillar_dates[-1]:
-            raise CurveError("curve extrapolation is not allowed")
-        target = self.time(value)
-        try:
-            return exp_interpolate(self.interpolation, target, self._times, self._log_dfs)
-        except InterpolationError as exc:
-            raise CurveError(str(exc)) from exc
+        return _cached_discount(self, value)
 
     def zero_rate(self, value: date, compounding: Compounding = Compounding.CONTINUOUS) -> float:
         if value == self.as_of:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 from app.domain.day_count import get_day_count, icma_schedule_year_fraction
 from app.domain.enums import DayCountConvention, Frequency
@@ -50,6 +51,38 @@ def _coupon(
     return notional * coupon_rate * year_fraction, year_fraction
 
 
+@lru_cache(maxsize=8192)
+def _fraction_template(
+    schedule: Schedule,
+    day_count: DayCountConvention,
+    frequency: Frequency,
+) -> tuple[tuple[date, date, Decimal], ...]:
+    return tuple(
+        (
+            start,
+            end,
+            _coupon(
+                Decimal(1),
+                Decimal(1),
+                day_count,
+                start,
+                end,
+                frequency,
+                schedule,
+            )[1],
+        )
+        for start, end in schedule.periods()
+    )
+
+
+def fraction_template(
+    schedule: Schedule,
+    day_count: DayCountConvention,
+    frequency: Frequency,
+) -> tuple[tuple[date, date, Decimal], ...]:
+    return _fraction_template(schedule, day_count, frequency)
+
+
 def fixed_rate_bullet_cashflows(
     schedule: Schedule,
     notional: Decimal,
@@ -61,10 +94,10 @@ def fixed_rate_bullet_cashflows(
         raise CashFlowError("notional must be positive")
     cashflows: list[CashFlow] = []
     last_index = len(schedule.dates) - 1
-    for index, (start, end) in enumerate(schedule.periods(), start=1):
-        coupon_amount, year_fraction = _coupon(
-            notional, coupon_rate, day_count, start, end, frequency, schedule
-        )
+    for index, (start, end, year_fraction) in enumerate(
+        _fraction_template(schedule, day_count, frequency), start=1
+    ):
+        coupon_amount = notional * coupon_rate * year_fraction
         principal_amount = notional if index == last_index else Decimal(0)
         cashflows.append(
             CashFlow(
@@ -133,12 +166,13 @@ def amortizing_cashflows(
 
     outstanding = notional
     cashflows: list[CashFlow] = []
-    for (start, end), principal_amount in zip(periods, principal_payments, strict=True):
+    template = _fraction_template(schedule, day_count, frequency)
+    for (start, end, year_fraction), principal_amount in zip(
+        template, principal_payments, strict=True
+    ):
         if principal_amount > outstanding:
             raise CashFlowError("principal payment exceeds outstanding notional")
-        coupon_amount, year_fraction = _coupon(
-            outstanding, coupon_rate, day_count, start, end, frequency, schedule
-        )
+        coupon_amount = outstanding * coupon_rate * year_fraction
         outstanding -= principal_amount
         cashflows.append(
             CashFlow(
