@@ -9,6 +9,7 @@ description = "Deterministic high-throughput bond pricing and price-elasticity e
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "click==8.1.8",
     "fastapi==0.115.6",
     "httpx==0.28.1",
     "numpy==2.2.1",
@@ -42,6 +43,7 @@ packages = ["src/app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "."]
 addopts = "-q"
 markers = [
     "load: resource-intensive load and benchmark tests",

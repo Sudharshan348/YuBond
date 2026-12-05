@@ -99,3 +99,37 @@ Brent fallback evaluated a yield extremely close to `-frequency`.
 
 **Fix.** The lower bracket now respects a safe log-price range and a minimum representable
 discount base; the extreme-clean-price adversarial test verifies finite output.
+
+## 2026-12-05: problem responses omitted engine/schema metadata
+
+**Symptom.** During API hardening review, RFC 7807 error bodies did not carry
+`engine_version` and `schema_version`, while successful `/v1` responses did. That violated
+the requirement that every response expose engine/schema provenance.
+
+**Fix.** Error payloads now include the container's engine and schema versions. The API
+regression test asserts both fields on validation errors.
+
+## 2026-12-05: CLI command registration order
+
+**Symptom.** `python -m app.cli --help` listed only `version` and `demo`, even though the
+module imported successfully in tests.
+
+**Root cause.** New command definitions were appended after the existing
+`if __name__ == "__main__": main()` block. Under `python -m`, `main()` executed before those
+definitions were reached, so the Typer app had not registered them yet. Import-based tests
+would not expose the ordering problem.
+
+**Fix.** Moved the `main()` call to the end of the module. Added a CLI help regression test
+that asserts all `snapshot-*`, `price`, `batch-price`, `curve`, and `elasticity` commands
+are registered.
+
+## 2026-12-05: Typer/Click incompatibility
+
+**Symptom.** CLI help crashed with
+`TypeError: Parameter.make_metavar() missing 1 required positional argument: 'ctx'`.
+
+**Root cause.** The locked Click version was 8.5.1, which is incompatible with Typer 0.15.1's
+help renderer.
+
+**Fix.** Pinned `click==8.1.8` alongside Typer and regenerated `uv.lock`. A real HTTP/CLI
+smoke test now exercises snapshot creation, pricing, curve retrieval, and elasticity.

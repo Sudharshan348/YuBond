@@ -18,14 +18,22 @@ roadmap.
   interpolation, DCF pricing at settlement, accrued/clean/dirty, YTM with Newton plus
   Brent fallback, Macaulay/modified duration, convexity, DV01, and continuous credit
   spreads. QuantLib 1.44 reference fixtures cover 640 pricing combinations.
-- **Phase 3+ (next):** content-addressed snapshots, hardened FastAPI surface, CLI client,
-  elasticity, adversarial/load testing, and benchmarks.
+- **Phase 3 (service hardening):** content-addressed snapshots, SQLite WAL metadata/audit/
+  idempotency, stale/future timestamp policy, RFC 7807 errors, request IDs, optional API
+  key, bounded concurrency with 429, retries with jitter, circuit-breaker primitive,
+  Prometheus metrics, health/readiness, graceful shutdown, LRU curve cache, and CLI client.
+- **Phase 4 (elasticity):** log-log OLS with controls, HC1 robust standard errors, t-based
+  confidence intervals, sample/variation/conditioning guardrails, deterministic holdout
+  MAPE, bounded revenue-maximization, and optional profit-maximization with marginal cost.
+- **Phase 5+ (next):** adversarial/load/determinism expansion, benchmark tuning, final
+  documentation and submission freeze.
 
-**Verification:** 1,539 tests pass, including 1,450 QuantLib 1.44 reference cases across
+**Verification:** 1,576 tests pass, including 1,450 QuantLib 1.44 reference cases across
 schedules, day counts, cash flows, clean/dirty/accrued, YTM, duration, convexity, DV01,
-and spreads; 88.97% statement coverage. `make run` bootstraps the sample curve, prices the
-sample bonds, and completes in under 40 seconds locally. Several real defects found by the
-fixtures and property tests are documented in `docs/AI_AUDIT.md`.
+spreads, API behavior, storage, and elasticity invariants; 91.36% statement coverage.
+`make run` bootstraps the sample curve, prices the sample bonds, and completes in under
+40 seconds locally. Several real defects found during verification are documented in
+`docs/AI_AUDIT.md`.
 
 ## Quickstart
 
@@ -35,15 +43,28 @@ Prerequisites: Python 3.12 and [uv](https://docs.astral.sh/uv/).
 make run
 ```
 
-`make run` synchronizes the pinned runtime environment and runs an end-to-end convention
-demo. The full service starts with:
+`make run` synchronizes the pinned runtime environment and runs an end-to-end convention,
+curve, and pricing demo. The full service starts with:
 
 ```bash
 make api
 # http://127.0.0.1:8000/healthz
 # http://127.0.0.1:8000/readyz
+# http://127.0.0.1:8000/metrics
 # http://127.0.0.1:8000/docs
 ```
+
+The CLI talks to the running service:
+
+```bash
+uv run python -m app.cli snapshot-create --file data/sample/market_data.json --allow-stale
+uv run python -m app.cli price <SNAPSHOT_ID> 2024-01-16 \
+  --instrument-file /tmp/instrument.json --allow-stale
+uv run python -m app.cli elasticity --file /tmp/observations.json
+```
+
+See [`docs/API.md`](docs/API.md) for request/response examples, idempotency, stale-data
+policy, error codes, and optional API-key configuration.
 
 Tests, lint, and type checks:
 
@@ -66,10 +87,10 @@ make docker-run
 src/app/
   api/          HTTP boundary, schemas, error handling
   domain/       calendars, day counts, business days, schedules, instruments, cash flows
-  marketdata/   curve construction and interpolation (Phase 2)
-  pricing/      pricing, yield solving, risk analytics (Phase 2)
-  services/     application orchestration (Phase 3)
-  infra/        storage, resilience, logging, metrics
+  marketdata/   curve construction and interpolation
+  pricing/      pricing, yield solving, risk analytics, elasticity math
+  services/     snapshots, curves, pricing, idempotency, elasticity orchestration
+  infra/        SQLite, file store, canonical JSON, resilience, metrics
 tests/
   unit/ property/ golden/ invariants/ adversarial/ api/ determinism/ load/
 benchmarks/     throughput and latency measurements
@@ -100,8 +121,9 @@ formulas and edge-case notes live in `docs/CONVENTIONS.md`.
 
 ## Data and determinism
 
-- Market snapshots are canonicalized and content-addressed (Phase 3).
+- Market snapshots are canonicalized, content-addressed, replayable, and audited.
 - The runtime database is SQLite in WAL mode; snapshots are immutable JSON files.
+- Price and batch requests support idempotency keys; stale snapshots require explicit opt-in.
 - Sample data under `data/sample/` is deterministic and committed.
 - Generated runtime data, caches, databases, PDFs, and secrets are ignored and checked in CI.
 
@@ -112,10 +134,16 @@ formulas and edge-case notes live in `docs/CONVENTIONS.md`.
 - QuantLib is development-only and is never installed in the runtime image.
 - Phase commits go through a branch and CI; `main` only receives green commits.
 
+## Documentation
+
+- [`docs/API.md`](docs/API.md): HTTP and CLI surface, errors, idempotency, staleness.
+- [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md): date, day-count, schedule, curve, pricing,
+  yield and risk conventions.
+- [`docs/ELASTICITY.md`](docs/ELASTICITY.md): OLS/HC1 formulation, guardrails and price
+  optimization.
+- [`docs/AI_AUDIT.md`](docs/AI_AUDIT.md): real AI-generated defects, diagnosis and fixes.
+
 ## Roadmap
 
-1. Content-addressed snapshots, RFC 7807 API, CLI client, idempotency, stale-data policy,
-   audit, bounded queues, retries/circuit breaker, and graceful shutdown.
-2. Elasticity OLS with HC1 standard errors, confidence intervals, guardrails, holdout MAPE.
-3. Adversarial, determinism, concurrency and load tests; benchmark report and tuning.
-4. Final submission documentation and frozen target commit.
+1. Adversarial, determinism, concurrency and 100k load tests; benchmark report and tuning.
+2. Clean-room verification, Docker acceptance run, final `SUBMISSION.md`, frozen SHA.

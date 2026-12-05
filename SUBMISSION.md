@@ -31,7 +31,7 @@ path; a single writer preserves idempotency and audit consistency.
 
 ## 3. User Interface Design
 
-The interface is a versioned FastAPI service plus a thin CLI. Planned endpoints are
+The interface is a versioned FastAPI service plus a thin CLI. Implemented endpoints are
 `POST /v1/snapshots`, `GET /v1/snapshots/{id}`, `POST /v1/price`, `POST /v1/price:batch`,
 `GET /v1/curves/{snapshot_id}`, and `POST /v1/elasticity`, with OpenAPI documentation at
 `/docs`. Errors use RFC 7807 `application/problem+json` with a stable code and request ID.

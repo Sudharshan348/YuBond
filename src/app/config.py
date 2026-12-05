@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     future_timestamp_tolerance_seconds: int = Field(default=300, ge=0)
     max_batch_size: int = Field(default=10_000, ge=1)
     max_concurrent_pricing: int = Field(default=8, ge=1)
+    pricing_queue_timeout_seconds: float = Field(default=2.0, gt=0)
+    curve_cache_size: int = Field(default=128, ge=1)
+    idempotency_key_max_length: int = Field(default=200, ge=1)
     api_key: str | None = None
     log_level: str = "INFO"
 

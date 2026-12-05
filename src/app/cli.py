@@ -203,6 +203,150 @@ def demo(
     )
 
 
+def _api_client(base_url: str, api_key: str | None) -> Any:
+    from app.client import ApiClient
+
+    return ApiClient(base_url, api_key=api_key)
+
+
+def _print_response(response: Any) -> None:
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = response.text
+    typer.echo(json.dumps(payload, indent=2, sort_keys=True))
+    if response.status_code >= 400:
+        raise typer.Exit(1)
+
+
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.command()
+def snapshot_create(
+    file: Path = typer.Option(..., "--file", help="Market-data JSON file."),
+    allow_stale: bool = False,
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    payload = _read_json(file)
+    if isinstance(payload, dict):
+        payload["allow_stale"] = allow_stale
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.create_snapshot(payload))
+    finally:
+        client.close()
+
+
+@app.command()
+def snapshot_get(
+    snapshot_id: str,
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.get_snapshot(snapshot_id))
+    finally:
+        client.close()
+
+
+@app.command()
+def price(
+    snapshot_id: str,
+    trade_date: str,
+    instrument_file: Path = typer.Option(..., "--instrument-file", help="Instrument JSON file."),
+    spread: float = 0.0,
+    allow_stale: bool = False,
+    idempotency_key: str | None = typer.Option(
+        None, "--idempotency-key", envvar="YUBI_IDEMPOTENCY_KEY"
+    ),
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    instrument_payload = _read_json(instrument_file)
+    if isinstance(instrument_payload, dict) and "instrument" in instrument_payload:
+        instrument_payload = instrument_payload["instrument"]
+    payload = {
+        "snapshot_id": snapshot_id,
+        "trade_date": trade_date,
+        "instrument": instrument_payload,
+        "spread": spread,
+        "allow_stale": allow_stale,
+    }
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.price(payload, idempotency_key=idempotency_key))
+    finally:
+        client.close()
+
+
+@app.command()
+def batch_price(
+    snapshot_id: str,
+    trade_date: str,
+    instruments_file: Path = typer.Option(
+        ..., "--instruments-file", help="JSON file with an instruments list."
+    ),
+    spread: float = 0.0,
+    allow_stale: bool = False,
+    idempotency_key: str | None = typer.Option(
+        None, "--idempotency-key", envvar="YUBI_IDEMPOTENCY_KEY"
+    ),
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    payload = _read_json(instruments_file)
+    instruments = payload["instruments"] if isinstance(payload, dict) else payload
+    request = {
+        "snapshot_id": snapshot_id,
+        "trade_date": trade_date,
+        "instruments": instruments,
+        "spread": spread,
+        "allow_stale": allow_stale,
+    }
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.batch_price(request, idempotency_key=idempotency_key))
+    finally:
+        client.close()
+
+
+@app.command()
+def curve(
+    snapshot_id: str,
+    allow_stale: bool = False,
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.curve(snapshot_id, allow_stale=allow_stale))
+    finally:
+        client.close()
+
+
+@app.command()
+def elasticity(
+    file: Path = typer.Option(..., "--file", help="Observations or request JSON file."),
+    idempotency_key: str | None = typer.Option(
+        None, "--idempotency-key", envvar="YUBI_IDEMPOTENCY_KEY"
+    ),
+    base_url: str = typer.Option("http://127.0.0.1:8000", envvar="YUBI_API_URL"),
+    api_key: str | None = typer.Option(None, envvar="YUBI_API_KEY"),
+) -> None:
+    payload = _read_json(file)
+    if isinstance(payload, list):
+        payload = {"observations": payload}
+    client = _api_client(base_url, api_key)
+    try:
+        _print_response(client.elasticity(payload, idempotency_key=idempotency_key))
+    finally:
+        client.close()
+
+
 def main() -> None:
     app()
 

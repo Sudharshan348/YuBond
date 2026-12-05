@@ -1,45 +1,64 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Request, Response, status
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from app.api.context import current_request_id
 from app.api.schemas import HealthResponse, ReadinessResponse, VersionResponse
-from app.config import Settings
+from app.container import Container
 
 router = APIRouter(tags=["system"])
 
 
-def _settings(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
-    return settings
+def _container(request: Request) -> Container:
+    container: Container = request.app.state.container
+    return container
 
 
 @router.get("/healthz", response_model=HealthResponse)
 def healthz(request: Request) -> HealthResponse:
-    settings = _settings(request)
-    return HealthResponse(engine_version=settings.engine_version)
+    container = _container(request)
+    return HealthResponse(
+        engine_version=container.settings.engine_version,
+        request_id=current_request_id(),
+    )
 
 
 @router.get("/readyz", response_model=ReadinessResponse)
 def readyz(request: Request, response: Response) -> ReadinessResponse:
-    settings = _settings(request)
-    if settings.ensure_storage_writable():
-        return ReadinessResponse(
-            status="ready",
-            engine_version=settings.engine_version,
-        )
-    response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    container = _container(request)
+    database_ready = container.database.health()
+    storage_ready = container.settings.ensure_storage_writable()
+    ready = database_ready and storage_ready
+    if not ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    detail = None
+    if not ready:
+        reasons = []
+        if not database_ready:
+            reasons.append("database unavailable")
+        if not storage_ready:
+            reasons.append("data directory not writable")
+        detail = "; ".join(reasons)
     return ReadinessResponse(
-        status="not_ready",
-        engine_version=settings.engine_version,
-        detail="data directory is not writable",
+        status="ready" if ready else "not_ready",
+        engine_version=container.settings.engine_version,
+        request_id=current_request_id(),
+        detail=detail,
     )
 
 
 @router.get("/version", response_model=VersionResponse)
 def version(request: Request) -> VersionResponse:
-    settings = _settings(request)
+    container = _container(request)
     return VersionResponse(
-        engine_version=settings.engine_version,
-        schema_version=settings.schema_version,
-        app_name=settings.app_name,
+        engine_version=container.settings.engine_version,
+        schema_version=container.settings.schema_version,
+        app_name=container.settings.app_name,
+        request_id=current_request_id(),
     )
+
+
+@router.get("/metrics", include_in_schema=False)
+def metrics() -> Response:
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
