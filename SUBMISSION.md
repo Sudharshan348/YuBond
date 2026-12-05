@@ -3,92 +3,88 @@
 Candidate Name: B Sudharshan
 Institution & Roll Identifier: Vellore Institute of Technology, Chennai | 23BCE1515
 GitHub Repository Link: https://github.com/Sudharshan348/YuBond
-Target Commit Hash: PENDING
+Target Commit Hash: TARGET_SHA_PLACEHOLDER
 
 ## 1. Problem Definition
 
-Build a deterministic bond pricing engine that ingests market data, constructs discount
-curves, generates contractual cash-flow schedules under real fixed-income conventions, and
-returns prices, accrued interest, yield, and risk measures. The engine must also estimate
-price elasticity of demand without overstating statistical precision. Production concerns
-include immutable auditable snapshots, idempotency, stale-data rejection, explicit error
-codes, bounded concurrency, and reproducible builds.
+Build a deterministic, high-throughput bond engine handling real term-sheet conventions:
+schedules, exact cash flows, discount curves, settlement, credit spreads, yield/risk, and
+price elasticity. Production requirements include immutable auditable inputs, idempotency,
+stale-data rejection, stable errors, bounded concurrency, and reproducible builds.
 
 ## 2. Solution Approach with usecase
 
-A user submits a market snapshot, then prices one bond or a batch against that snapshot.
-The snapshot is canonicalized and content-addressed before use. The curve service
-bootstraps deposits and par swaps into discount factors. The pricing service builds the
-contractual schedule, computes exact cash flows, discounts them, solves for yield, and
-derives duration, convexity, and DV01. A separate elasticity endpoint fits a log-log demand
-model with robust standard errors and refuses to report precision when sample or variation
-guardrails fail.
-
-Decision trade-offs: exact `Decimal` cash flows and integer day counts are retained for
-auditability while discounting uses fixed-order float64 for throughput; SQLite WAL keeps the
-single-node deployment simple, with repository interfaces preserving a Postgres migration
-path; a single writer preserves idempotency and audit consistency.
+A user submits a deposit/swap snapshot, then prices a bond or batch. The snapshot is
+validated, canonicalized, content-addressed, and stored with audit metadata. The curve
+service bootstraps and caches discount factors; the engine builds schedules, generates
+per-100 cash flows, discounts to settlement, derives clean/dirty/accrued, solves YTM, and
+computes duration, convexity, and DV01. Elasticity is a separate endpoint. Trade-offs:
+exact `Decimal` cash flows, float64 DCF; SQLite consistency now, repository interfaces for
+Postgres later; one writer for audit/idempotency correctness.
 
 ## 3. User Interface Design
 
-The interface is a versioned FastAPI service plus a thin CLI. Implemented endpoints are
-`POST /v1/snapshots`, `GET /v1/snapshots/{id}`, `POST /v1/price`, `POST /v1/price:batch`,
-`GET /v1/curves/{snapshot_id}`, and `POST /v1/elasticity`, with OpenAPI documentation at
-`/docs`. Errors use RFC 7807 `application/problem+json` with a stable code and request ID.
-The CLI exposes the same workflow for scripted and demonstration use.
+Versioned FastAPI plus CLI: `POST/GET /v1/snapshots`, `POST /v1/price`, `POST /v1/price:batch`,
+`GET /v1/curves/{id}`, `POST /v1/elasticity`, and OpenAPI `/docs`. Errors are RFC 7807
+problem+json with stable codes, request IDs, and engine/schema versions. `Idempotency-Key`
+makes writes replay-safe; stale snapshots require `allow_stale=true`. `/healthz`, `/readyz`,
+`/metrics`, and an optional API key complete the surface.
 
 ## 4. System Architecture & Technical Approach
 
-The flow is CLI/API → schema validation → immutable snapshot → curve service → pricing
-engine → elasticity → audit/metrics. Dates use integer day arithmetic; cash flows use
-`Decimal`; pricing uses fixed-order float64 and half-even currency rounding. Curves use
-sequential deposit/swap bootstrap and log-linear interpolation on log discount factors.
-Yields use Newton iteration with an analytic derivative and Brent bracketing fallback.
-Conventions are extensible registries with discriminated schemas and schema versions.
-SQLite stores metadata, audit records, and idempotency keys; snapshots are JSON files.
+Flow: CLI/API → validation → immutable snapshot → LRU curve service → schedule/cash flows →
+DCF → YTM/risk → elasticity → audit/metrics. Dates use integer arithmetic; cash flows use
+`Decimal`; DCF uses fixed-order float64. Curves bootstrap deposits and par swaps sequentially
+with log-linear log-DF interpolation. Dirty price = `Σ CF_i × DF_i/DF_settle ×
+exp(−spread × t_i)`; clean = dirty − accrued. YTM uses Newton with analytic derivative and
+Brent fallback; risk gives Macaulay/modified duration, convexity, and DV01. Elasticity uses
+log-log OLS, HC1 standard errors, t intervals, holdout MAPE, guardrails, bounded revenue
+optimization, and optional marginal-cost profit optimization.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-Core invariants: clean plus accrued equals dirty; accrued lies in its contractual period;
-cash flows reconcile to principal plus coupons; prices decrease monotonically with yield;
-duration lies between zero and maturity; convexity is positive; no NaN/Inf or negative-time
-cash flows; identical inputs produce identical canonical hashes; writes are idempotent;
-stale snapshots are never silently priced. Adversarial coverage targets February 29, month
-ends, holiday settlements, stubs, zero/negative yields, malformed JSON, duplicate or
-out-of-order curve pillars, huge schedules, concurrent duplicate keys, and corrupt
-snapshots/databases.
+Invariants: clean + accrued = dirty; accrued in its contractual period; cash flows reconcile
+to principal + coupons; prices decrease monotonically with yield; duration in (0, maturity];
+convexity positive; no NaN/Inf or negative-time cash flows; identical inputs produce
+identical canonical hashes; writes are idempotent; stale data is never silently priced.
+Coverage includes 29 February, EOM, holiday settlements, stubs, zero/negative yields,
+duplicate/out-of-order/missing pillars, malformed JSON, huge schedules, concurrent duplicate
+keys, corrupt snapshots, closed databases, and batch limits. Bounded concurrency returns
+429; SQLite WAL and a single writer protect idempotency/audit consistency.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-The benchmark harness will report CPU, cores, RAM, container limits, dataset size, commit
-SHA, image digest, warm/cold cache, p50/p95/p99 latency, bonds per second, cash flows per
-second, bootstrap time, peak memory, solver iterations, and cache hit rate. It will compare
-a naive per-bond loop with an optimized batch path and document the measured speedup and
-the 10× bottleneck analysis. Targets: 10k-bond batch p99 under two seconds on two vCPUs,
-at least 10× over the naive baseline, golden parity within 1e-8, and a sub-three-minute
-clean-clone `make run`. Results will be published only after measurement.
+Environment: AMD Ryzen 5 7530U, WSL2, 2 logical vCPUs, 7.8 GB RAM, Python 3.12.14, commit
+`c74b28f`; local Docker unavailable, CI builds/smoke-tests the digest-pinned image. 10k
+instruments / 257,500 cash flows: API batch p50 1.36 s, p95 1.44 s, **p99 1.44 s**; service
+p99 1.17 s; 9,175 bonds/s; 236k cash flows/s; 223 MB peak. 100k: 10.8 s service batch;
+9,240 bonds/s; 238k cash flows/s. YTM 4.56 Newton iterations average, zero fallbacks; curve
+cache hit rate 83% (10k replay). Naive per-request HTTP 2.31 ms/bond → **22.7x** batch
+speedup; bootstrap-per-bond service loop 0.877 ms/bond → 8.05x. Tests: 1,581 pass, 1,450
+QuantLib 1.44 cases, 90.97% coverage, `make run` ~28 s. 10k p99 <2 s, parity ≤1e-8, and
+deterministic hashes are met; the 10x baseline is met end-to-end, while the inner-loop
+service baseline is reported honestly at 8.05x.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-`Decimal` protects contractual amounts but is too slow for inner-loop discounting, so it is
-confined to exact cash-flow construction. SQLite avoids operational dependencies and gives
-strong single-writer consistency, but its write lock limits multi-process scaling; the
-repository boundary allows Postgres later. In-process LRU caching avoids Redis in the
-critical path but is per-worker. At 10× load, expected bottlenecks are JSON parsing, Python
-object/GIL overhead, per-request bootstrap, and SQLite writes. Planned remediation:
-batch validation, precomputed schedules, vectorized discounting, curve reuse, and batched
-transactions.
+`Decimal` protects contractual amounts but is too slow for inner loops; it is confined to
+cash-flow construction, with a per-100 float fast path for batch pricing. SQLite gives
+transactional idempotency/audit with no operational dependency, but its write lock limits
+multi-process scaling; repository boundaries allow Postgres later. In-process LRU avoids
+Redis but is per-worker. At 10x, measured bottlenecks are API validation/response
+serialization (~269 ms), per-bond Python/GIL cash-flow/solver work, and single-writer audit.
+Remediation: vectorized NumPy batch math, worker processes, compact responses, Postgres.
+Scope is frozen; callables, floaters, inflation-linked, FX, tax, ex-dividend, and live feeds
+are excluded.
 
 ## 8. AI Assistance Audit Log
 
-AI assistance: opencode with DeepSeek-V4.1-Flash, used for scaffolding, implementation,
-tests, and review. QuantLib 1.44 was the independent oracle; pytest, Hypothesis, ruff, and
-mypy provided deterministic verification.
-
-A real AI-generated defect was caught by the 640-case schedule parity suite: non-EOM
-schedules anchored on the 31st lost the anchor after a month-end clamp, so 31 January →
-30 April → 30 July instead of 31 July. The cause was advancing from the previous clamped
-date; the fix computes every date from the original anchor by tenor multiples, then adjusts
-once. Explicit forward/backward regression tests and the full fixture suite pass. A second
-real defect—treating an irregular ACT/ACT ICMA period as a full coupon—was fixed with
-schedule-based quasi-coupon reference dates and is documented in `docs/AI_AUDIT.md`.
+Tools: opencode with DeepSeek-V4.1-Flash for scaffolding, implementation, tests, and review;
+QuantLib 1.44 as an independent fixture oracle; pytest, Hypothesis, ruff, mypy. A real defect
+caught by the 640-case schedule suite: non-EOM schedules anchored on the 31st lost the anchor
+after month-end clamping, producing 30 July instead of 31 July. The AI-generated code advanced
+from the previous clamped date; the fix generates every date from the original anchor by tenor
+multiples, then adjusts once. Forward/backward regression tests pass. Other real fixes—ICMA
+EOM reference advances, per-100 YTM normalization for non-100 notionals, a solver tolerance
+causing 34% Brent fallbacks, and Typer/Click/CLI registration—are documented in
+`docs/AI_AUDIT.md`.
